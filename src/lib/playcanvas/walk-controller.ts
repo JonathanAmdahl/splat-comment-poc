@@ -4,6 +4,7 @@ import * as pc from 'playcanvas';
 
 const WALK_SPEED = 4.3;       // blocks/sec in Minecraft
 const SPRINT_SPEED = 5.6;     // sprinting speed
+const SPRINT_JUMP_SPEED = 7.1; // sprint-jumping is fastest (like Minecraft)
 const JUMP_VELOCITY = 8.0;    // upward impulse
 const GRAVITY = -24.0;        // gravity (slightly exaggerated for game feel)
 const GROUND_Y = 0;           // ground plane
@@ -11,6 +12,7 @@ const EYE_HEIGHT = 1.62;      // Minecraft eye height
 const MOUSE_SENSITIVITY = 0.15;
 const ACCELERATION = 25.0;    // how fast you reach full speed
 const DECELERATION = 12.0;    // how fast you slow down (friction)
+const AIR_CONTROL = 0.3;      // reduced control while airborne
 const SPRINT_FOV = 75;        // FOV when sprinting
 const NORMAL_FOV = 60;        // default FOV
 const FOV_LERP_SPEED = 8.0;   // FOV transition speed
@@ -84,16 +86,17 @@ export function createWalkController(app: pc.AppBase, cameraEntity: pc.Entity) {
     if (!state.enabled) return;
 
     const key = e.code;
-    keys[key] = true;
 
-    // Double-tap W to sprint
-    if (key === 'KeyW') {
+    // Double-tap W to sprint — ignore key repeat events
+    if (key === 'KeyW' && !e.repeat) {
       const now = performance.now();
       if (now - lastWPress < DOUBLE_TAP_WINDOW) {
         state.isSprinting = true;
       }
       lastWPress = now;
     }
+
+    keys[key] = true;
 
     // Jump
     if (key === 'Space' && state.isGrounded) {
@@ -135,7 +138,6 @@ export function createWalkController(app: pc.AppBase, cameraEntity: pc.Entity) {
     // Clamp dt to avoid huge jumps
     dt = Math.min(dt, 0.05);
 
-    const speed = state.isSprinting ? SPRINT_SPEED : WALK_SPEED;
     const yawRad = state.yaw * pc.math.DEG_TO_RAD;
 
     // Movement direction from keys (relative to camera yaw)
@@ -146,6 +148,14 @@ export function createWalkController(app: pc.AppBase, cameraEntity: pc.Entity) {
     if (inputForward <= 0) {
       state.isSprinting = false;
     }
+
+    // Sprint-jumping is the fastest mode — airborne while sprinting gets a speed boost
+    const isSprintJumping = state.isSprinting && !state.isGrounded;
+    const speed = isSprintJumping
+      ? SPRINT_JUMP_SPEED
+      : state.isSprinting
+        ? SPRINT_SPEED
+        : WALK_SPEED;
 
     // Calculate desired velocity in world space
     const forward = new pc.Vec3(-Math.sin(yawRad), 0, -Math.cos(yawRad));
@@ -158,15 +168,16 @@ export function createWalkController(app: pc.AppBase, cameraEntity: pc.Entity) {
       desiredVel.normalize().mulScalar(speed);
     }
 
-    // Smooth acceleration/deceleration
+    // Smooth acceleration/deceleration — less control in air (like Minecraft)
     const isMoving = inputForward !== 0 || inputRight !== 0;
-    const lerpRate = isMoving ? ACCELERATION : DECELERATION;
+    const groundAccel = isMoving ? ACCELERATION : DECELERATION;
+    const lerpRate = state.isGrounded ? groundAccel : groundAccel * AIR_CONTROL;
 
     velocity.x += (desiredVel.x - velocity.x) * Math.min(1, lerpRate * dt);
     velocity.z += (desiredVel.z - velocity.z) * Math.min(1, lerpRate * dt);
 
-    // Stop completely when very slow
-    if (!isMoving && Math.abs(velocity.x) < 0.01 && Math.abs(velocity.z) < 0.01) {
+    // Stop completely when very slow (only on ground)
+    if (!isMoving && state.isGrounded && Math.abs(velocity.x) < 0.01 && Math.abs(velocity.z) < 0.01) {
       velocity.x = 0;
       velocity.z = 0;
     }
