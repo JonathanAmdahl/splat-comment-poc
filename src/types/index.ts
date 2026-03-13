@@ -11,4 +11,4 @@ export interface ScreenPosition {
   visible: boolean;
 }
 
-export type ViewerMode = 'orbit' | 'comment';
+export type ViewerMode = 'orbit' | 'comment' | 'walk';

@@ -6,6 +6,7 @@ import { v4 as uuid } from 'uuid';
 import { initializeApp } from '@/lib/playcanvas/engine';
 import { loadSplatFile } from '@/lib/playcanvas/splat-loader';
 import { createCamera } from '@/lib/playcanvas/camera-setup';
+import { createWalkController } from '@/lib/playcanvas/walk-controller';
 import { PickerManager } from '@/lib/playcanvas/picker-manager';
 import { useCommentStore } from '@/stores/comment-store';
 import { ViewerMode, ScreenPosition, Comment } from '@/types';
@@ -18,7 +19,17 @@ export default function SplatViewer() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const appRef = useRef<pc.AppBase | null>(null);
-  const cameraRef = useRef<{ entity: pc.Entity; state: { enabled: boolean }; cleanup: () => void } | null>(null);
+  const cameraRef = useRef<{
+    entity: pc.Entity;
+    state: { enabled: boolean };
+    cleanup: () => void;
+  } | null>(null);
+  const walkRef = useRef<{
+    state: { enabled: boolean; isSprinting: boolean };
+    cleanup: () => void;
+    enterWalkMode: () => void;
+    exitWalkMode: () => void;
+  } | null>(null);
   const pickerRef = useRef<PickerManager | null>(null);
   const splatRef = useRef<pc.Entity | null>(null);
 
@@ -30,6 +41,7 @@ export default function SplatViewer() {
     screenPos: { x: number; y: number };
   } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [isSprinting, setIsSprinting] = useState(false);
 
   const { comments, addComment, removeComment } = useCommentStore();
 
@@ -51,13 +63,24 @@ export default function SplatViewer() {
       const cam = createCamera(app);
       cameraRef.current = cam;
 
+      const walk = createWalkController(app, cam.entity);
+      walkRef.current = walk;
+
       const picker = new PickerManager(app, cam.entity.camera!);
       pickerRef.current = picker;
+
+      // Track sprint state for UI
+      app.on('update', () => {
+        if (walk.state.enabled) {
+          setIsSprinting(walk.state.isSprinting);
+        }
+      });
     })();
 
     return () => {
       destroyed = true;
       pickerRef.current?.destroy();
+      walkRef.current?.cleanup();
       cameraRef.current?.cleanup();
       appRef.current?.destroy();
       appRef.current = null;
@@ -93,7 +116,12 @@ export default function SplatViewer() {
         newPositions.set(comment.id, {
           x: screenPos.x,
           y: screenPos.y,
-          visible: screenPos.z > 0 && screenPos.x >= 0 && screenPos.x <= w && screenPos.y >= 0 && screenPos.y <= h,
+          visible:
+            screenPos.z > 0 &&
+            screenPos.x >= 0 &&
+            screenPos.x <= w &&
+            screenPos.y >= 0 &&
+            screenPos.y <= h,
         });
       }
 
@@ -106,18 +134,35 @@ export default function SplatViewer() {
     };
   }, [comments, screenPositions.size]);
 
-  // Update orbit controls based on mode
+  // Handle mode switching
   useEffect(() => {
     if (cameraRef.current) {
       cameraRef.current.state.enabled = mode === 'orbit';
     }
+    if (walkRef.current) {
+      if (mode === 'walk') {
+        walkRef.current.enterWalkMode();
+      } else {
+        walkRef.current.exitWalkMode();
+      }
+    }
+  }, [mode]);
+
+  // ESC exits walk mode back to orbit
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && mode === 'walk') {
+        setMode('orbit');
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
   }, [mode]);
 
   const handleFileUpload = useCallback(async (file: File) => {
     const app = appRef.current;
     if (!app) return;
 
-    // Remove previous splat
     if (splatRef.current) {
       splatRef.current.destroy();
       splatRef.current = null;
@@ -221,6 +266,7 @@ export default function SplatViewer() {
         hasFile={hasFile}
         commentCount={comments.length}
         onClearComments={handleClearComments}
+        isSprinting={isSprinting}
       />
 
       {loading && (
@@ -237,6 +283,13 @@ export default function SplatViewer() {
             <p className="text-lg">Drop a .splat or .ply file here</p>
             <p className="text-sm mt-1">or use the Upload button above</p>
           </div>
+        </div>
+      )}
+
+      {/* Crosshair in walk mode */}
+      {mode === 'walk' && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+          <div className="w-1 h-1 bg-white rounded-full opacity-60" />
         </div>
       )}
 
