@@ -87,8 +87,8 @@ export function createWalkController(app: pc.AppBase, cameraEntity: pc.Entity) {
 
     const key = e.code;
 
-    // Double-tap W to sprint — ignore key repeat events
-    if (key === 'KeyW' && !e.repeat) {
+    // Double-tap W to sprint — only count fresh presses (key was up, now down)
+    if (key === 'KeyW' && !keys['KeyW']) {
       const now = performance.now();
       if (now - lastWPress < DOUBLE_TAP_WINDOW) {
         state.isSprinting = true;
