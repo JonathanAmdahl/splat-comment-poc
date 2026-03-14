@@ -1,0 +1,23 @@
+src/lib/playcanvas/walk-controller.ts
+  c0b0986cbe7c54fd 90-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.12",
+  "base_commit_sha": "9e2b55e5a34c9dc2fbbddc84676dec47ac6d5aaf",
+  "prompts": {
+    "c0b0986cbe7c54fd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60560e5a-7574-44cb-914d-8dd17dc07b32",
+        "model": "claude-opus-4-6"
+      },
+      "human_author": "Jonathan Amdahl <jonamdahl2@gmail.com>",
+      "messages": [],
+      "total_additions": 2,
+      "total_deletions": 2,
+      "accepted_lines": 4753,
+      "overriden_lines": 0
+    }
+  }
+}
